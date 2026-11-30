@@ -60,11 +60,7 @@ class etablissement(Carte,ABC):
               return proprio==lanceur
             case "Rouge":
               return proprio!=lanceur
-  def achetable(self,proprio):
-    if self._couleur=="Violet":
-      return not self._nom in proprio.etablissements.nom
-    else:
-      return True
+  
   @abstractmethod
   def activer(self,proprio,joueur_actif,joueurs):
     pass
@@ -88,8 +84,8 @@ class Etab_gain_par_cat(etablissement):
     self._categorie_cible=categorie_cible
 
   def activer(self, proprio, joueur_actif,joueurs):
-    for etab in proprio.etablissements:
-      if etab.categorie == self._categorie_cible:
+    for etab in proprio.etablissements.values():
+      if etab[-1].categorie == self._categorie_cible:
         proprio.recevoir(self._montant)
 
 class Etab_perte_lanceur(etablissement):
@@ -106,7 +102,7 @@ class Etab_perte_lanceur(etablissement):
 
 class Stade(etablissement):
   def __init__(self):#(nom,cout,categorie,couleur,numeros,montant) pas besoin
-    super().__init__("Stade",6,"tdt","Violet",(6))
+    super().__init__("Stade",6,"tdt","Violet",(6,))
     self._montant=2
   def activer(self, proprio,joueur_actif,joueurs):
     for joueur in joueurs:
@@ -116,13 +112,13 @@ class Stade(etablissement):
 
 class CentreAffaires(etablissement):
   def __init__(self):
-    super().__init__("Centre des affaires",8,"tdt","Violet",(6))
+    super().__init__("Centre des affaires",8,"tdt","Violet",(6,))
   def activer(self, proprio, joueur_actif,joueurs):
     return None
 
 class ChaineTele(etablissement):
   def __init__(self):
-    super().__init__("Chaine de télé",7,"tdt","Violet",(6))
+    super().__init__("Chaine de télé",7,"tdt","Violet",(6,))
   def activer(self, proprio, joueur_actif,joueurs):
     cible = None
     while cible is None:
@@ -137,17 +133,17 @@ class ChaineTele(etablissement):
 
 
 #création de toutes les cartes
-champ_de_ble=Etab_gain('Champ de blé',1,'ble','Bleu',(1),1)
-ferme=Etab_gain('Ferme',1,'cochon','Bleu',(2),1)
-foret=Etab_gain('Forêt',3,'rouage','Bleu',(5),1)
-mine=Etab_gain('Mine',6,'rouage','Bleu',(9),5)
-verger=Etab_gain('Verger',3,'ble','Bleu',(10),3)
+champ_de_ble=Etab_gain('Champ de blé',1,'ble','Bleu',(1,),1)
+ferme=Etab_gain('Ferme',1,'cochon','Bleu',(2,),1)
+foret=Etab_gain('Forêt',3,'rouage','Bleu',(5,),1)
+mine=Etab_gain('Mine',6,'rouage','Bleu',(9,),5)
+verger=Etab_gain('Verger',3,'ble','Bleu',(10,),3)
 boulangerie=Etab_gain('Boulangerie',1,'pain','Vert',(2,3),1)
-superette=Etab_gain('Superette',2,'pain','Vert',(4),3)
-fromagerie=Etab_gain_par_cat('Fromagerie',5,'usine','Vert',(7),3,'cochon')
-fabrique_de_meubles=Etab_gain_par_cat('Fabrique de meubles',3,'usine','Vert',(8),3,'rouage')
+superette=Etab_gain('Superette',2,'pain','Vert',(4,),3)
+fromagerie=Etab_gain_par_cat('Fromagerie',5,'usine','Vert',(7,),3,'cochon')
+fabrique_de_meubles=Etab_gain_par_cat('Fabrique de meubles',3,'usine','Vert',(8,),3,'rouage')
 marche_fruits_et_legumes=Etab_gain_par_cat('Marché de fruits et légumes',2,'fruit','Vert',(11,12),2,'ble')
-cafe=Etab_perte_lanceur('Café',2,'cafe','Rouge',(3),1)
+cafe=Etab_perte_lanceur('Café',2,'cafe','Rouge',(3,),1)
 restaurant=Etab_perte_lanceur('Restaurant',3,'cafe','Rouge',(9,10),2)
 centreAffaire=CentreAffaires()
 stade=Stade()
@@ -166,14 +162,14 @@ class plateau:
                         'Forêt':[foret for _ in range(6)],
                         'Mine':[mine for _ in range(6)],
                         'Verger':[verger for _ in range(6)],
+                        'Fromagerie':[fromagerie for _ in range (6)],
+                        'Fabrique de meubles':[fabrique_de_meubles for _ in range (6)],
+                        'Marché de fruits et légumes':[marche_fruits_et_legumes for _ in range (6)],
                         'Café':[cafe for _ in range(6)],
                         'Restaurant':[restaurant for _ in range(6)],
                         'Centre des affaires':[centreAffaire for _ in range(4)],
                         'Chaine de télé':[chaine_tele for _ in range(4)],
-                        'Stade':[stade for _ in range(4)],
-                        'Fromagerie':[fromagerie for _ in range (6)],
-                        'Fabrique de meubles':[fabrique_de_meubles for _ in range (6)],
-                        'Marché de fruits et légumes':[marche_fruits_et_legumes for _ in range (6)]}
+                        'Stade':[stade for _ in range(4)]}
 
   @property
   def liste_cartes(self):
@@ -192,11 +188,11 @@ class plateau:
     return resultat
 
   def pas_assez_d_argent(self,nom,argent):
-    if not self.assez_carte(nom):
+    if self.assez_carte(nom):
       return self._liste_cartes[nom][0].cout>argent
 
   def cout_carte(self,nom):
-    if not self.assez_carte(nom):
+    if self.assez_carte(nom):
       return self._liste_cartes[nom][0].cout
 
   def retirer_carte(self,nom):
@@ -206,7 +202,10 @@ class plateau:
 class joueur:
   def __init__(self,nom):
     self._nom=nom
-    self._etablissements=[]
+    #j'ai tout initialisé a 1 psq c'est beaucoup plus simple pour ajouter un établissement mais du coup pour l'affichage etc bah faudra bien mettre len(truc)-1.
+    self._etablissements={"Superette": [superette],"Boulangerie": [boulangerie,boulangerie],'Champ de blé':[champ_de_ble,champ_de_ble],'Ferme':[ferme],'Forêt':[foret],'Mine':[mine],
+                          'Verger':[verger],'Fromagerie':[fromagerie],'Fabrique de meubles':[fabrique_de_meubles],'Marché de fruits et légumes':[marche_fruits_et_legumes],
+                          'Café':[cafe],'Restaurant':[restaurant],'Centre des affaires':[centreAffaire],'Chaine de télé':[chaine_tele],'Stade':[stade]}
     self._argent=3
     self._monuments={Gare:False,Parc_attraction:False,Centre_commercial:False,Tour_radio:False}
   @property
@@ -215,21 +214,34 @@ class joueur:
   @property
   def etablissements(self):
     return self._etablissements
+  @property
+  def monuments(self):
+    return self._monuments
+  @property
+  def argent(self):
+    return self._argent
 
   def recevoir(self,n): #n est arbitraire
     self._argent+=n
+
+  def achetable(self,nom):
+    return not (self._etablissements[nom][-1].couleur=="Violet" and len(self._etablissements[nom])>1)  
 
   def payer(self,n):    #si on a pas assez d'argent on donne ce qu'il nous reste
       paye = min(n,self._argent)
       self._argent -= paye
       return paye
 
-  def ajouter_etablissement(self,etablissement):
-    self._etablissements.append(etablissement)
-  def retirer_etablissement(self,etablissement):
-    self._etablissements.remove(etablissement)
-  def possede_etablissement(self,etablissement):
-    return etablissement in self._etablissements
+  def ajouter_etablissement(self,nom):
+    self._etablissements[nom].append(self._etablissements[nom][-1])
+  def retirer_etablissement(self,nom):
+    self._etablissements[nom].pop()
+  def possede_etablissement(self,nom):
+    return len(self._etablissements[nom])>1
+
+  def ajouter_monument(self,monument):
+    if self._monuments[monument]==False:
+      self._monuments[monument]=True
 
   def acheter_monument(self,nom:str):
     cible=None
@@ -247,11 +259,14 @@ class joueur:
         return False
     self.payer(cible.cout)
     self._monuments[cible]=True
-    return True  
+    return True
 
   def acheter_carte(self,nom,plateau):
     if not plateau.carte_existante(nom):
       print(f"La carte {nom} n'existe pas")
+      return False
+    if not self.achetable(nom):
+      print(f"Vous avez déjà construit '{nom}'.")
       return False
     if not plateau.assez_carte(nom):
       print(f"Plus assez de {nom} sur le plateau")
@@ -261,27 +276,25 @@ class joueur:
       return False
     self.payer(plateau.cout_carte(nom))
     plateau.retirer_carte(nom)
-    self.ajouter_etablissement(nom)#ça ça marche pas vu que c'est une liste
+    self.ajouter_etablissement(nom)
     return True
 
-  def a_gagne(self)->bool:
+  def a_gagne(self):
       return all(self._monuments.values())
 
-  def a_2_des(self)->bool:
+  def a_2_des(self):
       return self._monuments[Gare]
 
-  def peut_relancer(self)->bool:
+  def peut_relancer(self):
       return self._monuments[Tour_radio]
 
-  def relance_si_double(self)->bool:
+  def relance_si_double(self):
       return self._monuments[Parc_attraction]
 
-  def gain_augmente(self)->bool:
+  def gain_augmente(self):
       return self._monuments[Centre_commercial]
 
-  def ajouter_monument(self,monument):
-    if self._monuments[monument]==False:
-      self._monuments[monument]=True
+
 
 from random import randint
 class partie:
@@ -310,20 +323,27 @@ class partie:
     return None
 
   def lancer(self)->tuple[int,bool]:
-    nb_des = 1
+    des=[randint(1,6)]#sinon le return marche pas vu que des est dans gare
     #Première conditions pour la gare
     if self._joueur_actif.a_2_des() and demander_oui_non("Voulez vous lancer les 2 dés ?"):
-      nb_des = 2
-      des = [randint(1,6) for i in range(nb_des)]
+      des.append(randint(1,6))
+      print(f"{self._joueur_actif.nom} a obtenu {des[0]}+{des[1]}={sum(des)}")
+    else :
       print(f"{self._joueur_actif.nom} a obtenu {sum(des)}")
 
     #Deuxième conditions pour la Tour radio
     if self._joueur_actif.peut_relancer() and demander_oui_non("Voulez vous relancer ?"):
-      des = [randint(1,6) for i in range(nb_des)]
-      print(f"{self._joueur_actif.nom} a obtenu {sum(des)}")
+      des=[randint(1,6)]
+      #faut re demander si il veut lancer 2 dés
+      if self._joueur_actif.a_2_des() and demander_oui_non("Voulez vous lancer les 2 dés ?"):
+        des.append(randint(1,6))
+        print(f"{self._joueur_actif.nom} a obtenu {des[0]}+{des[1]}={sum(des)}")
+      else :
+        print(f"{self._joueur_actif.nom} a obtenu {sum(des)}")
+
 
     #Troisème conditions pour le parc d'attraction
-    double = nb_des == 2 and des[0] == des[1] and self._joueur_actif.relance_si_double()
+    double=len(des)==2 and des[0] == des[1] and self._joueur_actif.relance_si_double()
     #double est un booleen
     return sum(des),double
 
@@ -331,11 +351,76 @@ class partie:
   def resolution_lancer(self):
     n,relance=self.lancer()
     #boucle anti horraire
-    for joueur in range(self._joueurs.index(self._joueur_actif)-1,self._joueurs.index(self._joueur_actif)-len(self._joueurs)-1,-1):
-      for etab in joueur[joueur].etablissements:
-        if etab.couleur=="Rouge" and n in etab.numeros:
-          etab.activer(joueur,self._joueur_actif)
+    idx = self._joueurs.index(self._joueur_actif)
+    for i in range(idx-1,idx-len(self._joueurs),-1):
+      for etab in self._joueurs[i].etablissements.values():
+        for carte in etab[1:]:
+          if carte.couleur=="Rouge" and n in carte.numeros:
+            carte.activer(self._joueurs[i],self._joueur_actif,self._joueurs)
     for joueur in self._joueurs:
-      for etab in joueur.etablissements:
-        if etab.peut_activer(self._joueur_actif,joueur) and n in etab.numeros:
-          etab.activer(joueur,self._joueur_actif,self._joueurs)
+      for etab in joueur.etablissements.values():
+        for carte in etab[1:]:
+          if carte.couleur in ("Bleu","Vert") and carte.peut_activer(joueur, self._joueur_actif) and n in carte.numeros:
+            carte.activer(joueur,self._joueur_actif,self._joueurs)
+    for etab in self._joueur_actif.etablissements.values():
+      for carte in etab[1:]:
+        if carte.couleur=="Violet" and n in carte.numeros:
+          carte.activer(self._joueur_actif,self._joueur_actif,self._joueurs)
+    return relance
+
+  def achat(self):
+    joueur=self._joueur_actif
+    self.etat()
+    if joueur.argent==0:
+      print("pas assez d'argent")
+      return None
+    print(f"\n--- Phase d'achat de {joueur.nom} ({joueur.argent} pièces) ---")
+    print("Monuments disponibles :")
+    for mon,vf in joueur.monuments.items():
+      if not vf:
+        print(f"  - {mon.nom} ({mon.cout} pièces)")
+
+    print("Établissements disponibles :")
+    for nom,quantite in self._plateau.carte_restante().items():
+      if quantite>0:
+        cout=self._plateau.cout_carte(nom)
+        print(f"  - {nom} ({cout} pièces, il en reste {quantite})")
+
+    while True:
+      choix=input("Nom de la carte ou du monument à acheter (ou 'rien' pour passer) : ")
+      if choix=="rien":
+        return None
+      if choix in [monu.nom for monu in joueur.monuments]:
+        if joueur.acheter_monument(choix):
+          return None
+      else:
+        if joueur.acheter_carte(choix, self._plateau):
+          return None
+
+  def jouer_tour(self):
+    relance=True
+    while relance:
+      relance=self.resolution_lancer()
+      self.achat()
+    self._tour+=1
+    self._joueur_actif=self._joueurs[self._tour % len(self._joueurs)]
+  
+  def etat(self):
+    print(f"Tour {self._tour}")
+    print(f"Joueur actif : {self._joueur_actif.nom}")
+    print(f"Argent : {self._joueur_actif.argent}")
+    print("Monuments :")
+    for mon,vf in self._joueur_actif.monuments.items():
+      if vf:
+        print(f"  - {mon.nom}")
+
+    print("Établissements :")
+    for nom,etab in self._joueur_actif.etablissements.items():
+      if len(etab)>1:
+        print(f"  - {nom} : x{len(etab)-1}")
+
+  def jouer(self):
+    while self.gagnant() is None:
+      self.jouer_tour()
+    print(f"{self.gagnant().nom} a gagné !")
+
