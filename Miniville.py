@@ -1,15 +1,72 @@
 from abc import ABC, abstractmethod
 from random import randint, choice, random
 
-#Fonction utiles pour plusieurs classes
+# Fonction utiles pour plusieurs classes
 def demander_oui_non(question):
-  reponse = input(question + "y/n").strip().lower()
+  reponse = input(question + " y/n : ").strip().lower()
   while reponse not in ["y","n"]:
-    reponse = input("reponds par oui avec y ou non avec n : " + question + "y/n").strip().lower()
+    reponse = input("Réponds par oui avec y ou non avec n : " + question + " y/n : ").strip().lower()
   return reponse == "y"
 
-class Carte():
+class Affichage:
+  @staticmethod
+  def afficher_etat(tour, joueur_actif):
+    print()
+    print(f"Tour {tour}")
+    print(f"Joueur actif : {joueur_actif.nom}")
+    print(f"Argent : {joueur_actif.argent}")
+    print()
+    print("Monuments :")
+    for mon, vf in joueur_actif.monuments.items():
+      if vf:
+        print(f"  - {mon.nom}")
+    print()
+    print("Établissements :")
+    for nom, etab in joueur_actif.etablissements.items():
+      if len(etab) > 1:
+        print(f"  - {nom} : x{len(etab)-1}")
+    print()
 
+  @staticmethod
+  def afficher_lancer(nom_joueur, des):
+    if len(des) == 2:
+      print(f"{nom_joueur} a obtenu {des[0]}+{des[1]}={sum(des)}")
+    else:
+      print(f"{nom_joueur} a obtenu {des[0]}")
+
+  @staticmethod
+  def afficher_achat_vide(nom_joueur, n):
+    print(f"Vous avez obtenu {n}")
+    print("Pas assez d'argent")
+
+  @staticmethod
+  def afficher_phase_achat(joueur, plateau, n):
+    print(f"\033[1;31m\n--- Phase d'achat de {joueur.nom} ---\033[0m")
+    print("\033[35mMonuments disponibles :\033[0m")
+    for mon, vf in joueur.monuments.items():
+      if not vf:
+        print(f"  - \033[34m{mon.nom}\033[0m \033[33m({mon.cout} pièces)\033[0m")
+
+    print("\033[35mÉtablissements disponibles :\033[0m")
+    for nom, quantite in plateau.carte_restante().items():
+      if quantite > 0:
+        cout = plateau.cout_carte(nom)
+        num = plateau.liste_cartes[nom][-1].numeros
+        print(f"  - \033[34m{nom}\033[0m \033[32m({cout} pièces, s'active avec {num}, il en reste {quantite})\033[0m")
+    print()
+    print(f"\033[1;31mVous avez obtenu {n}\033[0m")
+    print(f"\033[1;31mVous avez {joueur.argent} pièces \033[0m")
+    print()
+
+  @staticmethod
+  def afficher_achat_reussi(nom_joueur, choix):
+    print(f"{nom_joueur} a acheté {choix}")
+
+  @staticmethod
+  def afficher_gagnant(nom_gagnant):
+    print(f"\033[1;32m{nom_gagnant} a gagné !\033[0m")
+
+class Carte:
   def __init__(self,nom,cout):
     self._nom=nom
     self._cout=cout
@@ -21,15 +78,11 @@ class Carte():
   def cout(self):
     return self._cout
 
-class monument(Carte):
-  def __init__(self,nom,cout):
-    super().__init__(nom,cout)
-
-#ajout des monuments
-Gare=monument("Gare",4)
-Tour_radio=monument("Tour radio",22)
-Parc_attraction=monument("Parc d'attractions",16)
-Centre_commercial=monument("Centre commercial",10)
+# Ajout des monuments
+Gare=Carte("Gare",4)
+Tour_radio=Carte("Tour radio",22)
+Parc_attraction=Carte("Parc d'attractions",16)
+Centre_commercial=Carte("Centre commercial",10)
 
 class etablissement(Carte,ABC):
   _COULEURS = {'Violet','Rouge','Bleu','Vert'}
@@ -51,20 +104,19 @@ class etablissement(Carte,ABC):
     return self._numeros
 
   def peut_activer(self, proprio, lanceur):
-        match self._couleur:
-            case "Bleu":
-              return True
-            case "Vert":
-              return proprio==lanceur
-            case "Violet":
-              return proprio==lanceur
-            case "Rouge":
-              return proprio!=lanceur
+    match self._couleur:
+      case "Bleu":
+        return True
+      case "Vert":
+        return proprio==lanceur
+      case "Violet":
+        return proprio==lanceur
+      case "Rouge":
+        return proprio!=lanceur
 
   @abstractmethod
   def activer(self,proprio,joueur_actif,joueurs):
     pass
-
 
 class Etab_gain(etablissement):
   def __init__(self,nom,cout,categorie,couleur,numeros,montant):
@@ -101,12 +153,12 @@ class Etab_perte_lanceur(etablissement):
     proprio.recevoir(paye)
 
 class Stade(etablissement):
-  def __init__(self):#(nom,cout,categorie,couleur,numeros,montant) pas besoin
+  def __init__(self):
     super().__init__("Stade",6,"tdt","Violet",(6,))
     self._montant=2
   def activer(self, proprio,joueur_actif,joueurs):
     for joueur in joueurs:
-      if joueur!=proprio: #pour pas que le propriétaire ne se donne lui même de l'argent
+      if joueur!=proprio:
         paye=joueur.payer(self._montant)
         proprio.recevoir(paye)
 
@@ -114,7 +166,6 @@ class CentreAffaires(etablissement):
   def __init__(self):
     super().__init__("Centre des affaires",8,"tdt","Violet",(6,))
 
-  #decideur = le joueur qui choisit (humain : input, bot : hasard) 
   def choisir_carte(self,joueur,decideur):
     cible_carte=None
     while cible_carte is None:
@@ -123,29 +174,25 @@ class CentreAffaires(etablissement):
         if joueur.etablissements[nom][-1].categorie!='tdt':
           cible_carte=nom
         else:
-          print("impossible d'échanger cette carte")
+          print("Impossible d'échanger cette carte")
       else:
         print("Nom invalide")
     return cible_carte
 
   def activer(self, proprio, joueur_actif,joueurs):
-
-    cible = proprio.choisir_cible(joueurs,"A quel joueur voulez vous prendre une carte ? ")
-
+    cible=proprio.choisir_cible(joueurs,"A quel joueur voulez vous prendre une carte ? ")
     print(f"Établissements de {cible.nom} : ")
     for nom,etab in cible.etablissements.items():
       if len(etab)>1:
         print(f"  - {nom} : x{len(etab)-1}")
 
     cible_carte=self.choisir_carte(cible,proprio)
-
     print("Vos établissements : ")
     for nom,etab in proprio.etablissements.items():
       if len(etab)>1:
         print(f"  - {nom} : x{len(etab)-1}")
 
     don_carte=self.choisir_carte(proprio,proprio)
-
     proprio.echanger(cible,cible_carte,don_carte)
     print(f"{proprio.nom} a pris {cible_carte} à {cible.nom} et lui a donné {don_carte}")
 
@@ -157,8 +204,6 @@ class ChaineTele(etablissement):
     paye=cible.payer(5)
     proprio.recevoir(paye)
 
-
-#création de toutes les cartes
 champ_de_ble=Etab_gain('Champ de blé',1,'ble','Bleu',(1,),1)
 ferme=Etab_gain('Ferme',1,'cochon','Bleu',(2,),1)
 foret=Etab_gain('Forêt',3,'rouage','Bleu',(5,),1)
@@ -174,10 +219,6 @@ restaurant=Etab_perte_lanceur('Restaurant',3,'cafe','Rouge',(9,10),2)
 centreAffaire=CentreAffaires()
 stade=Stade()
 chaine_tele=ChaineTele()
-
-
-#je sais pas ce que vous en penser il reste a ajouter toutes les cartes dans le
-#plateau et de changer la fonction acheter dans la classe joueur
 
 class plateau:
   def __init__(self):
@@ -196,7 +237,6 @@ class plateau:
                         'Centre des affaires':[centreAffaire for _ in range(4)],
                         'Chaine de télé':[chaine_tele for _ in range(4)],
                         'Stade':[stade for _ in range(4)]}
-
 
   @property
   def liste_cartes(self):
@@ -225,16 +265,15 @@ class plateau:
   def retirer_carte(self,nom):
     return self._liste_cartes[nom].pop()
 
-
 class joueur:
   def __init__(self,nom):
     self._nom=nom
-    #j'ai tout initialisé a 1 psq c'est beaucoup plus simple pour ajouter un établissement mais du coup pour l'affichage etc bah faudra bien mettre len(truc)-1.
     self._etablissements={"Superette": [superette],"Boulangerie": [boulangerie,boulangerie],'Champ de blé':[champ_de_ble,champ_de_ble],'Ferme':[ferme],'Forêt':[foret],'Mine':[mine],
                           'Verger':[verger],'Fromagerie':[fromagerie],'Fabrique de meubles':[fabrique_de_meubles],'Marché de fruits et légumes':[marche_fruits_et_legumes],
                           'Café':[cafe],'Restaurant':[restaurant],'Centre des affaires':[centreAffaire],'Chaine de télé':[chaine_tele],'Stade':[stade]}
     self._argent=3
     self._monuments={Gare:False,Parc_attraction:False,Centre_commercial:False,Tour_radio:False}
+
   @property
   def nom(self):
     return self._nom
@@ -248,16 +287,16 @@ class joueur:
   def argent(self):
     return self._argent
 
-  def recevoir(self,n): #n est arbitraire
+  def recevoir(self,n):
     self._argent+=n
 
   def achetable(self,nom):
     return not (self._etablissements[nom][-1].couleur=="Violet" and len(self._etablissements[nom])>1)
 
-  def payer(self,n):    #si on a pas assez d'argent on donne ce qu'il nous reste
-      paye = min(n,self._argent)
-      self._argent -= paye
-      return paye
+  def payer(self,n):
+    paye = min(n,self._argent)
+    self._argent -= paye
+    return paye
 
   def ajouter_etablissement(self,nom):
     self._etablissements[nom].append(self._etablissements[nom][-1])
@@ -272,8 +311,7 @@ class joueur:
     cible.ajouter_etablissement(carte_donne)
     self.retirer_etablissement(carte_donne)
 
-
-  def ajouter_monument(self,monument):
+  def ajouter_monument(self,monument:Carte):
     if self._monuments[monument]==False:
       self._monuments[monument]=True
 
@@ -283,7 +321,7 @@ class joueur:
         if mon.nom==nom:
             cible=mon
     if cible==None:
-        print("monument introuvable")
+        print("Monument introuvable")
         return False
     if self._monuments[cible]:
         print(f"Vous avez déjà construit '{nom}'.")
@@ -314,39 +352,33 @@ class joueur:
     return True
 
   def a_gagne(self):
-      return all(self._monuments.values())
-
+    return all(self._monuments.values())
   def a_2_des(self):
-      return self._monuments[Gare]
-
+    return self._monuments[Gare]
   def peut_relancer(self):
-      return self._monuments[Tour_radio]
-
+    return self._monuments[Tour_radio]
   def relance_si_double(self):
-      return self._monuments[Parc_attraction]
-
+    return self._monuments[Parc_attraction]
   def gain_augmente(self):
-      return self._monuments[Centre_commercial]
-  
-  #decision d'un joueur
-  def oui_non(self,question):
-      return demander_oui_non(question)
-  
-  def choisir_achat(self,plateau):
-      return input("Nom de la carte ou du monument à acheter (ou'rien' pour passer):")
-  
-  def choisir_cible(self,joueurs,question):
-      while True:
-          nom=input(question)
-          for j in joueurs:
-              if j.nom==nom and j!=self:
-                  return j
-          print("Nom invalide")
-      
-  def nom_carte(self,cible):
-      return input("Quelle carte voulez vous prendre ? ")
+    return self._monuments[Centre_commercial]
 
-#joueur qui décide au hasard uniformément mais avec un poid de 0.3 pour ne rien faire du tour
+  def oui_non(self,question):
+    return demander_oui_non(question)
+
+  def choisir_achat(self,plateau):
+    return input("Nom de la carte ou du monument à acheter (ou 'rien' pour passer) : ")
+
+  def choisir_cible(self,joueurs,question):
+    while True:
+      nom=input(question)
+      for j in joueurs:
+        if j.nom==nom and j!=self:
+          return j
+      print("Nom invalide")
+
+  def nom_carte(self,cible):
+    return input("Quelle carte voulez-vous prendre ? ")
+
 class bot(joueur):
   def oui_non(self,question):
     return choice([True,False])
@@ -359,7 +391,7 @@ class bot(joueur):
     for nom,quantite in plateau.carte_restante().items():
       if quantite>0 and self.achetable(nom) and plateau.cout_carte(nom)<=self._argent:
         options.append(nom)
-    if not options or random()<0.3:   #0.3 = probabilité de passer
+    if not options or random()<0.3:
       return "rien"
     return choice(options)
 
@@ -367,8 +399,7 @@ class bot(joueur):
     return choice([j for j in joueurs if j!=self])
 
   def nom_carte(self,cible):
-    valides=[nom for nom,etab in cible.etablissements.items()
-             if len(etab)>1 and etab[-1].categorie!='tdt']
+    valides=[nom for nom,etab in cible.etablissements.items() if len(etab)>1 and etab[-1].categorie!='tdt']
     return choice(valides)
 
 class partie:
@@ -378,6 +409,7 @@ class partie:
     self._tour=0
     self._joueur_actif=joueurs[0]
     self._plateau=plateau()
+
   @property
   def joueurs(self):
     return self._joueurs
@@ -397,38 +429,24 @@ class partie:
         return joueur
     return None
 
-  def lancer(self)->tuple[int,bool]:
-    des=[randint(1,6)]#sinon le return marche pas vu que des est dans gare
-    #Première conditions pour la gare
-    if self._joueur_actif.a_2_des() and self._joueur_actif.oui_non("Voulez vous lancer les 2 dés ?"):
-      des.append(randint(1,6))
-      print(f"{self._joueur_actif.nom} a obtenu {des[0]}+{des[1]}={sum(des)}")
-    else:
-      print(f"{self._joueur_actif.nom} a obtenu {des[0]}")
+  def lancer(self) -> tuple[int, bool]:
+    des = [randint(1, 6)]
+    if self._joueur_actif.a_2_des() and self._joueur_actif.oui_non("Voulez-vous lancer les 2 dés ?"):
+      des.append(randint(1, 6))
+    Affichage.afficher_lancer(self._joueur_actif.nom, des)
 
+    if self._joueur_actif.peut_relancer() and self._joueur_actif.oui_non("Voulez-vous relancer ?"):
+      des = [randint(1, 6)]
+      if self._joueur_actif.a_2_des() and self._joueur_actif.oui_non("Voulez-vous lancer les 2 dés ?"):
+        des.append(randint(1, 6))
+      Affichage.afficher_lancer(self._joueur_actif.nom, des)
 
-    #Deuxième conditions pour la Tour radio
-    if self._joueur_actif.peut_relancer() and self._joueur_actif.oui_non("Voulez vous relancer ?"):
-      des=[randint(1,6)]
-      #faut re demander si il veut lancer 2 dés
-      if self._joueur_actif.a_2_des() and self._joueur_actif.oui_non("Voulez vous lancer les 2 dés ?"):
-        des.append(randint(1,6))
-        print(f"{self._joueur_actif.nom} a obtenu {des[0]}+{des[1]}={sum(des)}")
-      else:
-        print(f"{self._joueur_actif.nom} a obtenu {des[0]}")
-
-      
-
-    #Troisème conditions pour le parc d'attraction
-    double=len(des)==2 and des[0] == des[1] and self._joueur_actif.relance_si_double()
-    #double est un booleen
-    return sum(des),double
-
+    double = len(des) == 2 and des[0] == des[1] and self._joueur_actif.relance_si_double()
+    return sum(des), double
 
   def resolution_lancer(self):
     self.etat()
     n,relance=self.lancer()
-    #boucle anti horraire
     idx = self._joueurs.index(self._joueur_actif)
     for i in range(idx-1,idx-len(self._joueurs),-1):
       for etab in self._joueurs[i].etablissements.values():
@@ -446,39 +464,25 @@ class partie:
           carte.activer(self._joueur_actif,self._joueur_actif,self._joueurs)
     return n,relance
 
-  def achat(self,n):
-    joueur=self._joueur_actif
-    if joueur.argent==0:
-      print(f"Vous avez obtenu {n}")
-      print("pas assez d'argent")
+  def achat(self, n):
+    joueur = self._joueur_actif
+    if joueur.argent == 0:
+      Affichage.afficher_achat_vide(joueur.nom, n)
       return None
-    print(f"\033[1;31m\n--- Phase d'achat de {joueur.nom} ---\033[0m")
-    print("\033[35mMonuments disponibles :\033[0m")
-    for mon,vf in joueur.monuments.items():
-      if not vf:
-        print(f"  - \033[34m{mon.nom}\033[0m \033[33m({mon.cout} pièces)\033[0m")
 
-    print("\033[35mÉtablissements disponibles :\033[0m")
-    for nom,quantite in self._plateau.carte_restante().items():
-      if quantite>0:
-        cout=self._plateau.cout_carte(nom)
-        num=self._plateau.liste_cartes[nom][-1].numeros
-        print(f"  - \033[34m{nom}\033[0m \033[32m({cout} pièces, s'active avec {num}, il en reste {quantite})\033[0m")
-    print()
-    print(f"\033[1;31mVous avez obtenu {n}\033[0m")
-    print(f"\033[1;31mVous avez {joueur.argent} pièces \033[0m")
-    print()
+    Affichage.afficher_phase_achat(joueur, self._plateau, n)
+
     while True:
-      choix=joueur.choisir_achat(self._plateau)
-      if choix=="rien":
+      choix = joueur.choisir_achat(self._plateau)
+      if choix == "rien":
         return None
       if choix in [monu.nom for monu in joueur.monuments]:
         if joueur.acheter_monument(choix):
-          print(f"{joueur.nom} a acheté {choix}") 
+          Affichage.afficher_achat_reussi(joueur.nom, choix)
           return None
       else:
         if joueur.acheter_carte(choix, self._plateau):
-          print(f"{joueur.nom} a acheté {choix}")
+          Affichage.afficher_achat_reussi(joueur.nom, choix)
           return None
 
   def jouer_tour(self):
@@ -490,52 +494,33 @@ class partie:
     self._joueur_actif=self._joueurs[self._tour % len(self._joueurs)]
 
   def etat(self):
-    print()
-    print(f"Tour {self._tour}")
-    print(f"Joueur actif : {self._joueur_actif.nom}")
-    print(f"Argent : {self._joueur_actif.argent}")
-    print()
-    print("Monuments :")
-    for mon,vf in self._joueur_actif.monuments.items():
-      if vf:
-        print(f"  - {mon.nom}")
-    print()
-    print("Établissements :")
-    for nom,etab in self._joueur_actif.etablissements.items():
-      if len(etab)>1:
-        print(f"  - {nom} : x{len(etab)-1}")
-    print()
+    Affichage.afficher_etat(self._tour, self._joueur_actif)
 
   def jouer(self):
     while self.gagnant() is None:
       self.jouer_tour()
-    print(f"{self.gagnant().nom} a gagné !")
-
+    Affichage.afficher_gagnant(self.gagnant().nom)
 
 def init():
   while True:
     try:
-      n=int(input("Bonjour, à combien voulez vous jouer ? "))
+      n=int(input("Bonjour, à combien voulez-vous jouer ? "))
     except ValueError:
       print("Entre un nombre")
       continue
     if 2<=n<=4:
       break
-    print("le nombre de joueurs doit être entre 2 et 4")
+    print("Le nombre de joueurs doit être entre 2 et 4")
 
   noms=[]
   bots=[]
   for i in range (n):
     nom = input(f"Nom du joueur {i+1} : ")
     noms.append(nom)
-    if demander_oui_non("Est-ce un bot ? "):
-        bots.append(nom)
+    if demander_oui_non("Est-ce un bot ?"):
+      bots.append(nom)
   p=partie(noms,bots)
   p.jouer()
-  
+
 if __name__=="__main__":
   init()
-
-
-
-
